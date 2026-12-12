@@ -1,0 +1,11 @@
+{
+  "name": "motorcycle",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node tools/check/smoke.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.49.1"
+  }
+}

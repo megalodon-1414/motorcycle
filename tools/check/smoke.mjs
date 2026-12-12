@@ -1,0 +1,71 @@
+// 各ページをスマホの横向きの大きさで開き、エラー・fps・画面を確かめる。
+import { chromium } from 'playwright';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const OUT = 'check-output';
+const VIEW = { width: 844, height: 390 };   // スマホの横向き
+const CPU_SLOWDOWN = 4;                       // CPUを遅くする倍率
+const FPS_MIN = Number(process.env.FPS_MIN || 0); // 0なら記録だけ
+
+const PAGES = [
+  { name: 'graybox-v4', file: 'prototypes/graybox-v4/index.html', play: 'graybox', seconds: 20 },
+  { name: 'shot-studio', file: 'tools/shot-studio/index.html', play: 'none', seconds: 4 },
+];
+
+mkdirSync(OUT, { recursive: true });
+// CHROMIUM_PATH があれば、その Chromium を使う(ブラウザを自動で取得できない環境向け)
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+const report = [];
+let failed = false;
+
+for (const p of PAGES) {
+  const ctx = await browser.newContext({ viewport: VIEW, deviceScaleFactor: 2, hasTouch: true });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_SLOWDOWN });
+
+  await page.goto(pathToFileURL(resolve(p.file)).href);
+  await page.waitForTimeout(1500);
+  // fps を数える仕組みを入れる
+  await page.evaluate(() => {
+    window.__frames = 0;
+    const tick = () => { window.__frames++; requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+
+  const t0 = Date.now();
+  if (p.play === 'graybox') {
+    await page.mouse.click(VIEW.width / 2, VIEW.height / 2); // スタート
+    await page.screenshot({ path: `${OUT}/${p.name}-start.png` });
+    let shot = 1;
+    while (Date.now() - t0 < p.seconds * 1000) {
+      // 右下の手札のどちらかを選ぶ
+      const x = VIEW.width * (Math.random() < 0.5 ? 0.62 : 0.88);
+      await page.mouse.click(x, VIEW.height * 0.75);
+      await page.waitForTimeout(700 + Math.random() * 900);
+      if (Date.now() - t0 > shot * 6000) { await page.screenshot({ path: `${OUT}/${p.name}-${shot}.png` }); shot++; }
+    }
+  } else {
+    await page.waitForTimeout(p.seconds * 1000);
+  }
+  const frames = await page.evaluate(() => window.__frames);
+  const fps = Math.round(frames / ((Date.now() - t0) / 1000));
+  await page.screenshot({ path: `${OUT}/${p.name}-end.png` });
+
+  const ok = errors.length === 0 && (FPS_MIN === 0 || fps >= FPS_MIN);
+  if (!ok) failed = true;
+  report.push({ page: p.name, ok, fps, cpuSlowdown: CPU_SLOWDOWN, errors });
+  console.log(`${ok ? 'OK ' : 'NG '} ${p.name}  fps=${fps} (CPU ${CPU_SLOWDOWN}倍遅く)  errors=${errors.length}`);
+  errors.forEach(e => console.log('   ', e));
+  await ctx.close();
+}
+
+await browser.close();
+writeFileSync(`${OUT}/report.json`, JSON.stringify(report, null, 2));
+if (failed) { console.log('\nチェックに失敗したものがあります。'); process.exit(1); }
+console.log('\nすべて通りました。画面は check-output/ にあります。');

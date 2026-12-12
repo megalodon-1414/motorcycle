@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>繋ぐ 灰色の箱 v4</title>
+<meta name="claude:search" content="A gray-box prototype of a motorcycle journey game played as film editing. Left half shows a fast top-down road; right half shows the current shot and a hand of two shot cards. You reserve the next shot while the current one plays; each shot has its own length and shapes the road, such as a car appearing, a car riding alongside, or the throttle opening. Good shot orders such as match cuts and cross-cutting form combos; failing to reserve a shot ends the film.">
+<style>
+html,body{margin:0;height:100%;background:#1b1b1b;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
+canvas{display:block;width:100vw;height:100vh}
+#gear{position:fixed;right:12px;bottom:12px;min-width:88px;min-height:44px;font:700 15px system-ui,sans-serif;background:#333;color:#ffb347;border:2px solid #ffb347;border-radius:8px;display:none}
+#panel{position:fixed;inset:0;background:rgba(15,15,15,.96);color:#ddd;display:none;overflow:auto;padding:16px;font:15px system-ui,"Hiragino Sans",sans-serif}
+#panel .row{display:grid;grid-template-columns:9em minmax(0,1fr) 4em;gap:10px;align-items:center;margin:10px 0;max-width:640px}
+#panel input{width:100%;accent-color:#ffb347;height:32px}
+#panel button{min-height:44px;padding:0 16px;margin:12px 8px 0 0;font:700 15px system-ui,sans-serif;border-radius:8px;border:2px solid #ffb347;background:#333;color:#ffb347}
+#panel p{color:#888;margin:4px 0 0;font-size:13px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body><canvas id="c"></canvas><button id="gear">調整</button><div id="panel"></div>
+<script>
+{
+// ================= 1. ルール(データ) =================
+// ショット表:1行に1ショット。len=ショットの長さ(秒)、subj=映っている主役、shape=形(マッチカット用)
+const CARDS={
+ cam_back:{kind:'cam',cam:'back',subj:'bike',len:4,label:'後ろから追う'},
+ cam_side:{kind:'cam',cam:'side',subj:'bike',len:4,label:'横から並走'},
+ cam_front:{kind:'cam',cam:'front',subj:'bike',len:3.5,label:'前から迎える'},
+ cam_air:{kind:'cam',cam:'air',subj:'bike',len:8,label:'空から見下ろす'},
+ cam_face:{kind:'cam',cam:'face',subj:'bike',len:3,label:'ライダーの顔'},
+ lane_R:{kind:'lane',dir:1,subj:'bike',len:2.5,label:'右へすり抜ける'},
+ lane_L:{kind:'lane',dir:-1,subj:'bike',len:2.5,label:'左へすり抜ける'},
+ ev_car:{kind:'event',len:3,label:'前に車が現れる'},
+ ev_pace:{kind:'pace',len:4,label:'隣に車が並ぶ'},
+ car_cam:{kind:'carshot',subj:'car',len:3.5,label:'隣の車を撮る'},
+ car_face:{kind:'carshot',subj:'car',len:3,label:'隣の運転手の顔'},
+ ins_throttle:{kind:'insert',speed:1,len:1.5,label:'アクセルを開ける'},
+ ins_brake:{kind:'insert',speed:-1,len:2,label:'ブレーキを握る'},
+ ins_meter:{kind:'insert',shape:'circle',len:1.8,label:'メーターの針'},
+ ins_wheel:{kind:'insert',shape:'circle',len:1.8,label:'回る車輪'},
+ sc_sun:{kind:'scene',shape:'circle',len:7,label:'沈む夕日'},
+ sc_sign:{kind:'scene',len:4,label:'道路標識'},
+ sc_tunnel:{kind:'scene',len:5,label:'トンネル'},
+};
+// 特別な繋がりの表(良い並び = コンボ)。'lane' は左右どちらのすり抜けにも当たる
+const RELS=[
+ {a:'cam_back',b:'cam_side',name:'回り込み'},
+ {a:'cam_side',b:'cam_front',name:'回り込み'},
+ {a:'cam_face',b:'sc_sun',name:'視線つなぎ'},
+ {a:'cam_face',b:'sc_sign',name:'視線つなぎ'},
+ {a:'ev_car',b:'lane',name:'アクションつなぎ'},
+ {a:'sc_tunnel',b:'cam_front',name:'光への抜け'},
+ {a:'cam_air',b:'sc_sun',name:'旅の全景'},
+ {a:'ins_throttle',b:'ins_meter',name:'原因と結果'},
+ {a:'car_face',b:'cam_face',name:'視線の交換'},
+];
+const ALWAYS_NAME={'マッチカット':1};   // 観客が意識しにくい技法は、毎回名前を出す
+const CHAIN_NAMES={3:'見せ場',5:'名シーン',8:'伝説の一幕'};
+const match=(pat,id)=>pat===id||(pat==='lane'&&CARDS[id].kind==='lane');
+// 繋ぎの判定:表の並び → 形の一致 → 主役の切り替え
+function judge(prev,id){
+ const r=RELS.find(r=>match(r.a,prev)&&match(r.b,id));
+ if(r)return r.name;
+ const a=CARDS[prev],b=CARDS[id];
+ if(a.shape&&a.shape===b.shape&&prev!==id)return'マッチカット';
+ if(S.pace&&a.subj&&b.subj&&a.subj!==b.subj)return'クロスカッティング';
+ return null;
+}
+
+// 調整できる値(調整パネルで変更、この端末に保存)
+const DEF={durMul:1,spdMul:1,lanes:5,ev:0.16};
+let P={...DEF};
+try{const s=JSON.parse(localStorage.getItem('tsunagu_p4')||'null');if(s)P={...DEF,...s};}catch(e){}
+const FWD0=[0,4.5,5.6,6.9,8.3,10.0];  // 速度段ごとの前進(車線/秒)
+const FWD=l=>FWD0[Math.max(1,l)]*P.spdMul;
+const MAXL=5, LANE_T=0.6, PACE_LIFE=18;
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+
+// ================= 2. 状態 =================
+let S=null, mode='title', overT=0;
+function newGame(){
+ S={t:0,level:2,x:(P.lanes-1)/2,y:0,laneFrom:0,laneTo:0,laneT:9,
+  curId:'',curT:0,curDur:0,hand:[],res:-1,cars:[],pace:null,notes:[],chain:0,maxChain:0,
+  log:[],path:[],pathT:0,found:{},seen:{},flash:null,end:'',tunnel:0};
+ S.laneFrom=S.laneTo=S.x;
+ S.hand=[deal(),deal()];
+ startCard('cam_back',false);
+ mode='play';
+}
+// 山札から1枚引く(重みつき)
+function deal(){
+ const w=[
+  ['cam',0.30],['lane',0.13],['ev_car',P.ev],['ev_pace',S&&S.pace?0:0.07],
+  ['car',S&&S.pace?0.2:0.03],['ins',0.16],['scene',0.12]];
+ let r=Math.random()*w.reduce((s,x)=>s+x[1],0),k='cam';
+ for(const [n,v] of w){if(r<v){k=n;break;}r-=v;}
+ if(k==='cam')return rnd(['cam_back','cam_side','cam_front','cam_air','cam_face']);
+ if(k==='lane')return rnd(['lane_R','lane_L']);
+ if(k==='car')return rnd(['car_cam','car_face']);
+ if(k==='ins')return rnd(['ins_throttle','ins_throttle','ins_brake','ins_meter','ins_wheel']);
+ if(k==='scene')return rnd(['sc_sun','sc_sign','sc_tunnel']);
+ return k;
+}
+function note(text,color,big){S.notes.push({text,color,t:0,big});}
+function safeLaneCard(){
+ const l=Math.round(S.x),pl=S.pace?S.pace.lane:-9;
+ const ok=['lane_R','lane_L'].filter(id=>{const t=l+CARDS[id].dir;return t>=0&&t<=P.lanes-1&&t!==pl;});
+ return ok.length?rnd(ok):rnd(['lane_R','lane_L']);
+}
+
+// ================= 3. 繋ぐ =================
+function startCard(id,judgeIt){
+ const prev=S.curId, c=CARDS[id];
+ let combo=null;
+ if(judgeIt){
+  combo=judge(prev,id);
+  if(combo&&c.kind==='lane'){const t=Math.round(S.x)+c.dir;if(t<0||t>P.lanes-1)combo=null;}
+ }
+ if(combo){
+  S.chain++;S.maxChain=Math.max(S.maxChain,S.chain);
+  S.found[combo]=(S.found[combo]||0)+1;
+  const ms=CHAIN_NAMES[S.chain];
+  if(ms){S.found[ms]=(S.found[ms]||0)+1;note(ms,'#ffb347',true);}
+  if(ALWAYS_NAME[combo]||!S.seen[combo]){S.seen[combo]=1;note(combo,'#ffb347',true);}
+  else if(!ms)note('COMBO','#ffb347',false);
+  S.flash={c:'#ffb347',t:0};
+ }else if(judgeIt){S.chain=0;S.flash={c:'#cfcfcf',t:0};}
+ S.curId=id;S.curT=0;S.curDur=c.len*P.durMul;
+ // ショットが空間を作る
+ if(c.kind==='lane'){const from=Math.round(S.x);S.laneFrom=S.x;S.laneTo=from+c.dir;S.laneT=0;}
+ if(c.kind==='event'){
+  const v=FWD(S.level), vc=v*0.45, close=v-vc;
+  S.cars.push({lane:Math.round(S.x),y:S.y+close*(S.curDur+1.0),v:vc,hit:false});
+ }
+ if(c.kind==='pace'&&!S.pace){
+  const l=Math.round(S.x), side=l>=P.lanes-1?-1:l<=0?1:(Math.random()<.5?-1:1);
+  S.pace={lane:l+side,off:0.2,life:PACE_LIFE,hit:false};
+ }
+ if(c.speed){
+  const nl=Math.max(1,Math.min(MAXL,S.level+c.speed));
+  if(nl!==S.level){S.level=nl;note(c.speed>0?'加速':'減速',c.speed>0?'#ffb347':'#9a9a9a',false);}
+ }
+ S.tunnel=id==='sc_tunnel'?1:0;
+ S.log.push({t:S.t,id,combo:!!combo,x:S.x,y:S.y,chain:S.chain});
+}
+function playReserved(){
+ const i=S.res, id=S.hand[i];
+ S.res=-1;
+ startCard(id,true);
+ let nw=deal();
+ if(id==='ev_car'&&CARDS[S.hand[1-i]].kind!=='lane')nw=safeLaneCard(); // 車が現れたら、すり抜けを配る
+ S.hand[i]=nw;
+}
+function crash(why){
+ S.chain=0;S.level=1;
+ note(why,'#ff5a5a',true);S.flash={c:'#ff5a5a',t:0};
+ S.log.push({t:S.t,id:'crash',combo:false,crash:true,x:S.x,y:S.y,chain:0});
+}
+function tap(i){if(mode==='play')S.res=S.res===i?-1:i;}
+function gameOver(why){S.end=why;mode='over';overT=0;}
+
+// ================= 4. 更新 =================
+function update(dt){
+ if(mode!=='play')return;
+ S.t+=dt;S.curT+=dt;
+ if(S.curT>=S.curDur){
+  if(S.res<0){gameOver('フィルムが途切れた');return;}
+  playReserved();
+ }
+ const v=FWD(S.level);
+ S.y+=v*dt;
+ if(S.laneT<LANE_T){
+  S.laneT+=dt;const p=Math.min(1,S.laneT/LANE_T),e=p*p*(3-2*p);
+  S.x=S.laneFrom+(S.laneTo-S.laneFrom)*e;
+  const maxX=P.lanes-1;
+  if(S.x<-0.45||S.x>maxX+0.45){S.x=Math.max(0,Math.min(maxX,S.x));S.laneTo=S.x;S.laneT=LANE_T;crash('ガードレール');}
+ }
+ // 前の車
+ for(const o of S.cars){
+  o.y+=o.v*dt;
+  if(!o.hit&&Math.abs(o.y-S.y)<0.8&&Math.abs(o.lane-S.x)<0.55){o.hit=true;crash('衝突');}
+ }
+ S.cars=S.cars.filter(o=>o.y>S.y-8);
+ // 隣を走る車:しばらく並走して、やがて後ろへ離れる
+ if(S.pace){
+  const pc=S.pace;pc.life-=dt;
+  if(pc.life<0)pc.off-=v*0.5*dt;
+  if(!pc.hit&&Math.abs(pc.off)<0.8&&Math.abs(pc.lane-S.x)<0.55){pc.hit=true;crash('隣の車に接触');}
+  if(pc.off<-8)S.pace=null;
+ }
+ for(const n of S.notes)n.t+=dt;
+ S.notes=S.notes.filter(n=>n.t<1.6);
+ if(S.flash){S.flash.t+=dt;if(S.flash.t>0.35)S.flash=null;}
+ S.pathT+=dt;if(S.pathT>0.15){S.pathT=0;S.path.push({x:S.x,y:S.y});}
+}
+
+// ================= 5. 描画 =================
+const cv=document.getElementById('c'),cx=cv.getContext('2d');
+let W=0,H=0;
+function resize(){const r=window.devicePixelRatio||1;W=innerWidth;H=innerHeight;cv.width=W*r;cv.height=H*r;cx.setTransform(r,0,0,r,0,0);}
+addEventListener('resize',resize);resize();
+function font(px,w){cx.font=(w||500)+' '+px+'px system-ui,"Hiragino Sans","Noto Sans JP",sans-serif';}
+function layout(){const sw=W/2,vx=W/2,pad=Math.max(8,W*0.012);
+ return{sw,vx,vw:W/2,pad,nowY:pad,nowH:H*0.42-pad,handY:H*0.47,handH:H*0.53-pad};}
+function rrect(x,y,w,h,r){cx.beginPath();if(cx.roundRect)cx.roundRect(x,y,w,h,r);else cx.rect(x,y,w,h);}
+function carRect(X,Y,lw,col){const w=lw*0.58,h=lw*1.0;cx.fillStyle=col;cx.fillRect(X-w/2,Y-h/2,w,h);cx.fillStyle='rgba(0,0,0,.35)';cx.fillRect(X-w/2+3,Y-h/2+h*0.18,w-6,h*0.22);}
+
+function drawSpace(L){
+ cx.save();cx.beginPath();cx.rect(0,0,L.sw,H);cx.clip();
+ cx.fillStyle='#2e2e2e';cx.fillRect(0,0,L.sw,H);
+ const n=P.lanes, lw=Math.min(L.sw/(n+1.6),H/10), rx0=L.sw/2-n/2*lw, carSY=H*0.82;
+ const lx=x=>rx0+(x+0.5)*lw, sy=y=>carSY-(y-S.y)*lw;
+ cx.fillStyle='#5a5a5a';
+ const step=1.6, off=S.y%step;
+ for(let k=-2;k<H/lw/step+2;k++){const Y=carSY-(k*step-off)*lw;cx.fillRect(rx0-lw*0.55,Y,lw*0.12,lw*0.4);cx.fillRect(rx0+n*lw+lw*0.43,Y,lw*0.12,lw*0.4);}
+ cx.fillStyle='#4a4a4a';cx.fillRect(rx0,0,lw*n,H);
+ cx.strokeStyle='#777';cx.lineWidth=2;cx.setLineDash([lw*0.4,lw*0.4]);cx.lineDashOffset=-(S.y*lw)%(lw*0.8);
+ for(let b=0.5;b<n-1;b++){cx.beginPath();cx.moveTo(lx(b),0);cx.lineTo(lx(b),H);cx.stroke();}
+ cx.setLineDash([]);
+ cx.strokeStyle='#d8d8d8';cx.lineWidth=4;
+ for(const b of [-0.5,n-0.5]){cx.beginPath();cx.moveTo(lx(b),0);cx.lineTo(lx(b),H);cx.stroke();}
+ for(const o of S.cars){const X=lx(o.lane),Y=sy(o.y),h=lw;
+  if(Y<-h){cx.fillStyle='#ffd27a';cx.beginPath();cx.moveTo(X,6);cx.lineTo(X-8,18);cx.lineTo(X+8,18);cx.closePath();cx.fill();continue;}
+  if(Y>H+h)continue;carRect(X,Y,lw,o.hit?'#6a4a4a':'#a9a9b2');}
+ if(S.pace){const pc=S.pace;carRect(lx(pc.lane),carSY-pc.off*lw,lw,pc.hit?'#6a4a4a':'#7fb0d8');
+  // 隣の車が映っているショットのとき、枠で示す
+  if(CARDS[S.curId].subj==='car'){cx.strokeStyle='#7fb0d8';cx.lineWidth=2;cx.strokeRect(lx(pc.lane)-lw*0.45,carSY-pc.off*lw-lw*0.65,lw*0.9,lw*1.3);}}
+ const lean=S.laneT<LANE_T?(S.laneTo-S.laneFrom)*Math.sin(Math.PI*S.laneT/LANE_T):0;
+ cx.save();cx.translate(lx(S.x),carSY);cx.rotate(lean*0.4);
+ const bw=lw*0.2,bh=lw*0.75;cx.fillStyle='#ffb347';rrect(-bw/2,-bh/2,bw,bh,bw/2);cx.fill();
+ cx.fillStyle='#222';cx.beginPath();cx.arc(0,bh*0.05,bw*0.75,0,7);cx.fill();
+ cx.fillStyle='#ffb347';cx.fillRect(-bw*1.3,-bh*0.28,bw*2.6,3);cx.restore();
+ if(S.tunnel){cx.fillStyle='rgba(0,0,0,.45)';cx.fillRect(0,0,L.sw,H);}
+ const p=L.pad;font(Math.max(12,H*0.028),700);cx.textAlign='left';cx.textBaseline='top';
+ cx.fillStyle='#ddd';cx.fillText('速度',p,p);
+ const q=Math.max(10,L.sw*0.035);
+ for(let i=1;i<=MAXL;i++){cx.fillStyle=i<=S.level?'#ffb347':'#555';cx.fillRect(p+i*(q+4)+q*0.6,p,q,q);}
+ font(Math.max(12,H*0.026),500);cx.fillStyle='#bbb';cx.fillText(Math.floor(S.y*5)+' m',p,p+q+8);
+ if(S.chain>0){font(Math.max(18,H*0.05),800);cx.textAlign='right';cx.fillStyle='#ffb347';cx.fillText('COMBO ×'+S.chain,L.sw-p,p);}
+ cx.textAlign='center';
+ S.notes.forEach((nn,i)=>{cx.globalAlpha=Math.max(0,1-nn.t/1.6);font(nn.big?Math.max(16,H*0.045):Math.max(12,H*0.03),800);
+  cx.fillStyle=nn.color;cx.fillText(nn.text,L.sw/2,H*0.36-nn.t*30-i*H*0.06);});
+ cx.globalAlpha=1;cx.restore();
+}
+
+// ショットの絵(灰色の箱用の記号)
+function icon(id,X,Y,s,hl){
+ const c=CARDS[id];
+ cx.strokeStyle='#e8e8e8';cx.fillStyle='#e8e8e8';cx.lineWidth=Math.max(3,s*0.09);cx.lineCap='round';cx.lineJoin='round';
+ const miniBike=(x,y,k)=>{cx.fillStyle='#ffb347';rrect(x-k*0.12,y-k*0.4,k*0.24,k*0.8,k*0.1);cx.fill();cx.fillStyle='#e8e8e8';};
+ const miniCar=(x,y,k,col)=>{cx.fillStyle=col;cx.fillRect(x-k*0.3,y-k*0.45,k*0.6,k*0.9);cx.fillStyle='#e8e8e8';};
+ const camAt=(x,y,ang)=>{cx.save();cx.translate(x,y);cx.rotate(ang);cx.fillRect(-s*0.18,-s*0.12,s*0.26,s*0.24);
+  cx.beginPath();cx.moveTo(s*0.08,0);cx.lineTo(s*0.24,-s*0.12);cx.lineTo(s*0.24,s*0.12);cx.closePath();cx.fill();cx.restore();};
+ const face=(x,y,col)=>{cx.strokeStyle=col;cx.fillStyle=col;cx.beginPath();cx.arc(x,y,s*0.6,0,7);cx.stroke();
+   cx.beginPath();cx.arc(x-s*0.22,y-s*0.1,s*0.07,0,7);cx.arc(x+s*0.22,y-s*0.1,s*0.07,0,7);cx.fill();
+   cx.beginPath();cx.moveTo(x-s*0.2,y+s*0.25);cx.lineTo(x+s*0.2,y+s*0.25);cx.stroke();};
+ // マッチカット用の形は、成立したとき橙色で光らせる
+ const circ=hl?'#ffb347':'#e8e8e8';
+ switch(id){
+  case'cam_face':face(X,Y,'#e8e8e8');return;
+  case'car_face':face(X,Y,'#7fb0d8');return;
+  case'car_cam':miniBike(X-s*0.5,Y+s*0.1,s*0.8);miniCar(X+s*0.3,Y,s,'#7fb0d8');camAt(X+s*1.0,Y,Math.PI);return;
+  case'ev_car':miniBike(X,Y+s*0.5,s*0.8);miniCar(X,Y-s*0.4,s,'#a9a9b2');
+   font(Math.max(14,s*0.6),900);cx.textAlign='center';cx.textBaseline='middle';cx.fillStyle='#ffd27a';cx.fillText('!',X+s*0.65,Y-s*0.4);return;
+  case'ev_pace':miniBike(X-s*0.3,Y,s);miniCar(X+s*0.35,Y,s,'#7fb0d8');return;
+  case'ins_throttle':cx.fillRect(X-s*0.9,Y-s*0.15,s*1.2,s*0.3);cx.beginPath();cx.arc(X+s*0.5,Y,s*0.35,-2.4,2.4);cx.stroke();
+   cx.beginPath();cx.moveTo(X+s*0.5,Y-s*0.75);cx.lineTo(X+s*0.75,Y-s*0.45);cx.lineTo(X+s*0.25,Y-s*0.45);cx.closePath();cx.fillStyle='#ffb347';cx.fill();return;
+  case'ins_brake':cx.fillRect(X-s*0.9,Y-s*0.15,s*1.2,s*0.3);cx.beginPath();cx.moveTo(X-s*0.6,Y-s*0.3);cx.lineTo(X+s*0.6,Y-s*0.6);cx.stroke();return;
+  case'ins_meter':cx.strokeStyle=circ;cx.beginPath();cx.arc(X,Y,s*0.75,0,7);cx.stroke();cx.strokeStyle='#e8e8e8';
+   cx.beginPath();cx.moveTo(X,Y);cx.lineTo(X+s*0.45,Y-s*0.4);cx.stroke();return;
+  case'ins_wheel':cx.strokeStyle=circ;cx.beginPath();cx.arc(X,Y,s*0.75,0,7);cx.stroke();cx.strokeStyle='#e8e8e8';
+   for(let a=0;a<6;a++){cx.beginPath();cx.moveTo(X,Y);cx.lineTo(X+Math.cos(a)*s*0.7,Y+Math.sin(a)*s*0.7);cx.stroke();}return;
+  case'sc_sun':cx.fillStyle=circ;cx.beginPath();cx.arc(X,Y+s*0.3,s*0.6,Math.PI,0);cx.fill();cx.beginPath();cx.moveTo(X-s*1.1,Y+s*0.3);cx.lineTo(X+s*1.1,Y+s*0.3);cx.stroke();return;
+  case'sc_sign':cx.strokeRect(X-s*0.6,Y-s*0.8,s*1.2,s*0.8);cx.beginPath();cx.moveTo(X,Y);cx.lineTo(X,Y+s*0.9);cx.stroke();return;
+  case'sc_tunnel':cx.beginPath();cx.moveTo(X-s*0.9,Y+s*0.7);cx.lineTo(X-s*0.9,Y-s*0.1);cx.arc(X,Y-s*0.1,s*0.9,Math.PI,0);cx.lineTo(X+s*0.9,Y+s*0.7);cx.stroke();
+   cx.fillStyle='#111';cx.beginPath();cx.moveTo(X-s*0.55,Y+s*0.7);cx.lineTo(X-s*0.55,Y-s*0.05);cx.arc(X,Y-s*0.05,s*0.55,Math.PI,0);cx.lineTo(X+s*0.55,Y+s*0.7);cx.fill();return;
+ }
+ if(c.kind==='cam'){
+  miniBike(X,Y,s);
+  if(c.cam==='back')camAt(X,Y+s*0.85,-Math.PI/2);
+  if(c.cam==='front')camAt(X,Y-s*0.85,Math.PI/2);
+  if(c.cam==='side')camAt(X+s*0.75,Y,Math.PI);
+  if(c.cam==='air'){camAt(X-s*0.7,Y-s*0.7,Math.PI/4);cx.setLineDash([4,4]);cx.beginPath();cx.arc(X,Y,s*0.55,0,7);cx.stroke();cx.setLineDash([]);}
+  return;}
+ if(c.kind==='lane'){
+  const d=c.dir;miniBike(X-d*s*0.55,Y+s*0.35,s*0.8);
+  cx.beginPath();cx.moveTo(X-d*s*0.55,Y-s*0.1);cx.bezierCurveTo(X-d*s*0.55,Y-s*0.5,X+d*s*0.55,Y-s*0.3,X+d*s*0.55,Y-s*0.75);cx.stroke();
+  cx.beginPath();cx.moveTo(X+d*s*0.55,Y-s*0.95);cx.lineTo(X+d*s*0.55-s*0.16,Y-s*0.68);cx.lineTo(X+d*s*0.55+s*0.16,Y-s*0.68);cx.closePath();cx.fill();
+  cx.fillStyle='#8a8a92';cx.fillRect(X-d*s*0.55-s*0.2,Y-s*0.9,s*0.4,s*0.6);}
+}
+function frame(x,y,w,h,id,tag,opts){
+ cx.fillStyle='#262626';cx.fillRect(x,y,w,h);
+ cx.strokeStyle=opts.border||'#555';cx.lineWidth=opts.border?5:2;cx.strokeRect(x+1,y+1,w-2,h-2);
+ font(Math.max(11,h*0.075),700);cx.textAlign='left';cx.textBaseline='top';cx.fillStyle=opts.tagColor||'#888';cx.fillText(tag,x+10,y+8);
+ font(Math.max(10,h*0.06),500);cx.textAlign='right';cx.fillStyle='#777';cx.fillText((CARDS[id].len*P.durMul).toFixed(1)+'秒',x+w-10,y+8);
+ icon(id,x+w/2,y+h*0.45,Math.min(w,h)*0.24,opts.hl);
+ font(Math.max(13,Math.min(h*0.085,w*0.09)),700);cx.textAlign='center';cx.textBaseline='bottom';cx.fillStyle='#ddd';
+ cx.fillText(CARDS[id].label,x+w/2,y+h-12);
+}
+function drawVideo(L){
+ cx.fillStyle='#1b1b1b';cx.fillRect(L.vx,0,L.vw,H);
+ const p=L.pad,x=L.vx+p,w=L.vw-p*2;
+ const left=S.curDur-S.curT, warn=S.res<0&&left<1.6;
+ const blink=warn&&Math.floor(S.t*6)%2===0;
+ const hlNow=S.flash&&S.flash.c==='#ffb347'&&CARDS[S.curId].shape;
+ frame(x,L.nowY,w,L.nowH,S.curId,'今',{border:S.flash?S.flash.c:(blink?'#ff5a5a':null),hl:hlNow});
+ const pr=Math.min(1,S.curT/S.curDur);
+ cx.fillStyle='#444';cx.fillRect(x,L.nowY+L.nowH-5,w,5);
+ cx.fillStyle=warn?'#ff5a5a':'#ffb347';cx.fillRect(x,L.nowY+L.nowH-5,w*pr,5);
+ const bw=(w-p)/2;
+ S.hand.forEach((id,i)=>{const on=S.res===i;
+  frame(x+i*(bw+p),L.handY,bw,L.handH,id,on?'次に繋ぐ':'手札',{border:on?'#ffb347':null,tagColor:on?'#ffb347':'#888'});});
+}
+function drawTitle(){
+ cx.fillStyle='#1b1b1b';cx.fillRect(0,0,W,H);
+ font(Math.max(22,H*0.07),800);cx.textAlign='center';cx.textBaseline='middle';cx.fillStyle='#ffb347';
+ cx.fillText('繋ぐ',W/2,H*0.42);
+ font(Math.max(14,H*0.035),500);cx.fillStyle='#bbb';cx.fillText('タップでスタート',W/2,H*0.58);
+ font(Math.max(11,H*0.024),400);cx.fillStyle='#666';cx.fillText('灰色の箱 v4 ・ 横向きで遊んでください',W/2,H*0.68);
+}
+function drawOver(){
+ cx.fillStyle='rgba(15,15,15,0.93)';cx.fillRect(0,0,W,H);
+ const p=Math.max(12,W*0.02);
+ font(Math.max(20,H*0.06),800);cx.textAlign='left';cx.textBaseline='top';cx.fillStyle='#ffb347';
+ cx.fillText(S.end,p,p);
+ font(Math.max(14,H*0.04),700);cx.fillStyle='#ddd';
+ cx.fillText('走った距離 '+Math.floor(S.y*5)+' m',p,p+H*0.1);
+ cx.fillText('最長コンボ '+S.maxChain,p,p+H*0.17);
+ font(Math.max(12,H*0.03),600);cx.fillStyle='#999';cx.fillText('見つけた繋がり',p,p+H*0.28);
+ let yy=p+H*0.34;font(Math.max(12,H*0.028),500);
+ const keys=Object.keys(S.found);
+ if(!keys.length){cx.fillStyle='#666';cx.fillText('なし',p,yy);yy+=H*0.048;}
+ for(const k of keys){cx.fillStyle='#ddd';cx.fillText(k+' ×'+S.found[k],p,yy);yy+=H*0.048;}
+ const all=[...new Set(RELS.map(r=>r.name)),'マッチカット','クロスカッティング',...Object.values(CHAIN_NAMES)];
+ const miss=all.find(nm=>!S.found[nm]);
+ if(miss){cx.fillStyle='#888';cx.fillText('惜しかった:'+miss,p,yy+H*0.02);}
+ const mx=W*0.55,my=p,mw=W*0.4,mh=H-p*2;
+ cx.fillStyle='#262626';cx.fillRect(mx,my,mw,mh);
+ if(S.path.length>1){
+  const maxY=S.path[S.path.length-1].y||1, sc=(mh-20)/maxY;
+  const c0=(P.lanes-1)/2, X=x=>mx+mw/2+(x-c0)*mw*0.8/P.lanes, Y=y=>my+mh-10-y*sc;
+  cx.strokeStyle='#4a4a4a';cx.lineWidth=mw*0.8;cx.beginPath();cx.moveTo(X(c0),Y(0));cx.lineTo(X(c0),Y(maxY));cx.stroke();
+  cx.strokeStyle='#e8e8e8';cx.lineWidth=2;cx.beginPath();
+  S.path.forEach((q,i)=>i?cx.lineTo(X(q.x),Y(q.y)):cx.moveTo(X(q.x),Y(q.y)));cx.stroke();
+  for(const l of S.log){if(l.combo||l.crash){cx.beginPath();cx.arc(X(l.x),Y(l.y),l.combo?4+Math.min(6,l.chain):5,0,7);cx.fillStyle=l.combo?'#ffb347':'#ff5a5a';cx.fill();}}
+ }
+ font(Math.max(11,H*0.026),500);cx.fillStyle='#777';cx.textAlign='left';cx.textBaseline='bottom';
+ cx.fillText(overT>0.8?'タップでもう一度':'',p,H-p);
+}
+function draw(){
+ if(mode==='title'){drawTitle();return;}
+ const L=layout();drawSpace(L);drawVideo(L);
+ cx.fillStyle='#000';cx.fillRect(L.sw-1,0,2,H);
+ if(mode==='over')drawOver();
+}
+
+// ================= 6. 入力 =================
+cv.addEventListener('pointerdown',e=>{
+ e.preventDefault();
+ if(mode==='title'){newGame();return;}
+ if(mode==='over'){if(overT>0.8)newGame();return;}
+ const L=layout();
+ if(e.clientX>L.vx&&e.clientY>L.handY-L.pad)tap(e.clientX<L.vx+L.vw/2?0:1);
+});
+addEventListener('keydown',e=>{
+ if(panel.style.display==='block')return;
+ if(mode!=='play'){if(e.key===' '||e.key==='Enter'){if(mode==='title'||overT>0.8)newGame();}return;}
+ if(['1','f','F','ArrowLeft'].includes(e.key))tap(0);
+ if(['2','j','J','ArrowRight'].includes(e.key))tap(1);
+});
+
+// ================= 7. 調整パネル =================
+const gear=document.getElementById('gear'),panel=document.getElementById('panel');
+const KNOBS=[
+ {k:'durMul',name:'ショットの長さ',min:0.5,max:2,step:0.05,u:'倍'},
+ {k:'spdMul',name:'空間の速度',min:0.5,max:2,step:0.05,u:'倍'},
+ {k:'lanes',name:'車線の数',min:3,max:7,step:1,u:''},
+ {k:'ev',name:'車が現れるショットの出やすさ',min:0,max:0.5,step:0.02,u:''},
+];
+function renderPanel(){
+ panel.innerHTML='<h2 style="margin:0 0 8px;color:#ffb347">調整</h2>'+
+  KNOBS.map(o=>`<div class="row"><label for="k_${o.k}">${o.name}</label><input type="range" id="k_${o.k}" min="${o.min}" max="${o.max}" step="${o.step}" value="${P[o.k]}"><span id="v_${o.k}">${P[o.k]}${o.u}</span></div>`).join('')+
+  '<p>値はこの端末に保存され、次のゲームから効きます。ショットごとの長さは各カードの右上に出ています。</p><p id="pv"></p>'+
+  '<button id="pclose">閉じる</button><button id="preset">初期値に戻す</button><button id="pcopy">値をコピー</button>';
+ KNOBS.forEach(o=>{const el=document.getElementById('k_'+o.k);el.addEventListener('input',()=>{P[o.k]=+el.value;document.getElementById('v_'+o.k).textContent=P[o.k]+o.u;save();});});
+ document.getElementById('pclose').onclick=()=>{panel.style.display='none';};
+ document.getElementById('preset').onclick=()=>{P={...DEF};save();renderPanel();};
+ document.getElementById('pcopy').onclick=()=>{const t='v4 / '+KNOBS.map(o=>o.name+' '+P[o.k]+o.u).join(' / ');
+  document.getElementById('pv').textContent=t;
+  try{navigator.clipboard.writeText(t).catch(()=>{});}catch(e){}};
+}
+function save(){try{localStorage.setItem('tsunagu_p4',JSON.stringify(P));}catch(e){}}
+gear.addEventListener('pointerdown',e=>{e.stopPropagation();renderPanel();panel.style.display='block';});
+panel.addEventListener('pointerdown',e=>e.stopPropagation());
+
+// ================= 8. ループ =================
+let last=performance.now();
+function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;
+ if(mode==='over')overT+=dt;
+ gear.style.display=mode==='play'?'none':'block';
+ if(panel.style.display!=='block')update(dt);
+ draw();requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+}
+</script>
+</body></html>
