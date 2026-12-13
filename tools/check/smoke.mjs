@@ -1,8 +1,7 @@
 // 各ページをスマホの横向きの大きさで開き、エラー・fps・画面を確かめる。
 import { chromium } from 'playwright';
 import { mkdirSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { startServer } from './server.mjs';
 
 const OUT = 'check-output';
 const VIEW = { width: 844, height: 390 };   // スマホの横向き
@@ -10,6 +9,7 @@ const CPU_SLOWDOWN = 4;                       // CPUを遅くする倍率
 const FPS_MIN = Number(process.env.FPS_MIN || 0); // 0なら記録だけ
 
 const PAGES = [
+  { name: 'src', file: 'src/index.html', play: 'graybox', seconds: 20 },
   { name: 'graybox-v4', file: 'prototypes/graybox-v4/index.html', play: 'graybox', seconds: 20 },
   { name: 'shot-studio', file: 'tools/shot-studio/index.html', play: 'none', seconds: 4 },
 ];
@@ -38,6 +38,8 @@ function findChromium() {
 const exe = findChromium();
 if (exe) console.log(`ブラウザ:${exe}`);
 const browser = await chromium.launch(exe ? { executablePath: exe } : {});
+// ES モジュールはファイルを直接開くと読み込めないので、手元に小さなサーバーを立てて開く。
+const server = await startServer('.');
 const report = [];
 let failed = false;
 
@@ -50,7 +52,7 @@ for (const p of PAGES) {
   const cdp = await ctx.newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_SLOWDOWN });
 
-  await page.goto(pathToFileURL(resolve(p.file)).href);
+  await page.goto(server.url + p.file);
   await page.waitForTimeout(1500);
   // fps を数える仕組みを入れる
   await page.evaluate(() => {
@@ -87,6 +89,7 @@ for (const p of PAGES) {
 }
 
 await browser.close();
+await server.close();
 writeFileSync(`${OUT}/report.json`, JSON.stringify(report, null, 2));
 if (failed) { console.log('\nチェックに失敗したものがあります。'); process.exit(1); }
 console.log('\nすべて通りました。画面は check-output/ にあります。');
