@@ -1,6 +1,6 @@
 // 各ページをスマホの横向きの大きさで開き、エラー・fps・画面を確かめる。
 import { chromium } from 'playwright';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -15,8 +15,29 @@ const PAGES = [
 ];
 
 mkdirSync(OUT, { recursive: true });
-// CHROMIUM_PATH があれば、その Chromium を使う(ブラウザを自動で取得できない環境向け)
-const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+// 使うブラウザを決める。
+// 1. CHROMIUM_PATH があれば、それを使う。
+// 2. Playwright が取ってきたブラウザがあれば、それを使う。
+// 3. どちらも無ければ(クラウドのセッションなど)、よくある場所から Chromium を探す。
+function findChromium() {
+  if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
+  try { if (existsSync(chromium.executablePath())) return null; } catch {}
+  const roots = ['/opt/pw-browsers', `${process.env.HOME || ''}/.cache/ms-playwright`];
+  for (const root of roots) {
+    if (!existsSync(root)) continue;
+    for (const d of readdirSync(root).filter(n => n.startsWith('chromium')).sort().reverse()) {
+      for (const sub of ['chrome-linux64/chrome', 'chrome-linux/chrome']) {
+        const f = `${root}/${d}/${sub}`;
+        if (existsSync(f)) return f;
+      }
+    }
+  }
+  for (const f of ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome']) if (existsSync(f)) return f;
+  return null;
+}
+const exe = findChromium();
+if (exe) console.log(`ブラウザ:${exe}`);
+const browser = await chromium.launch(exe ? { executablePath: exe } : {});
 const report = [];
 let failed = false;
 
