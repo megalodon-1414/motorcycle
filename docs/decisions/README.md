@@ -21,6 +21,7 @@ Claudeが書くときの状態は「提案」。「決定」に変えるのは�
 | [0011](0011-web-and-pages.md) | Webで作り、GitHub Pagesで公開 | 決定 |
 | [0012](0012-repo-is-source-of-truth.md) | リポジトリを正本にする | 決定 |
 | [0013](0013-user-decides-spec.md) | 仕様の決定はユーザーが行う | 決定 |
+| [0014](0014-performance-target.md) | 性能の目標 | 提案 |
 
 ## ひな形
 
