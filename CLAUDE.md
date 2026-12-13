@@ -43,3 +43,5 @@ npm run check
 ```
 
 `check-output/` に、スマホの横向きの大きさで撮った画面と、結果の記録が出る。
+
+クラウドのセッションでは `npx playwright install chromium` が失敗することがある。その場合は飛ばして `npm run check` だけを実行すればいい。チェックが入っている Chromium を自分で探す(`tools/check/README.md`)。

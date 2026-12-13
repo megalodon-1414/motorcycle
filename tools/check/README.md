@@ -20,7 +20,13 @@
 
 ## ブラウザを自動で取得できない環境では
 
-`npx playwright install chromium` ができない環境(ネットワークが制限されたクラウドなど)では、手元の Chromium の場所を渡す。
+クラウドのセッションのように `npx playwright install chromium` ができない環境では、チェックが自動で次の順にブラウザを探す。
+
+1. `CHROMIUM_PATH` に書いた場所
+2. Playwright が取ってきたブラウザ
+3. よくある場所(`/opt/pw-browsers/` など)に入っている Chromium
+
+それでも見つからないときは、手元の Chromium の場所を渡す。
 
 ```
 CHROMIUM_PATH=/path/to/chrome npm run check
