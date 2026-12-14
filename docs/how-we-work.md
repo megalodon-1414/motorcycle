@@ -65,6 +65,7 @@
 
 ## 参考
 
+- AI との協働についての調べもの:`research/ai-in-design.md`。5節の15項目は決まりではなく、参考の情報として置いている(ユーザーの判断、2026-12-14)。
 - Claude Code のベストプラクティス:https://code.claude.com/docs/en/best-practices
 - Claude Code のクラウドのセッション:https://code.claude.com/docs/en/claude-code-on-the-web
 - フック:https://code.claude.com/docs/en/hooks
