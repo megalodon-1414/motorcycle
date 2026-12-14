@@ -34,9 +34,10 @@ pre{background:#1e1e1e;border:1px solid var(--line);padding:10px;border-radius:8
 </style>
 <main>
 <h1>ショット工房 v1</h1>
-<p class="sub">3Dの形を、陰影なしの2Dとして撮る試作。モデルは基本図形で作った仮のもの。</p>
+<p class="sub">3Dの形を、陰影なしの2Dとして撮る試作。機体は、基本図形の仮のものと、絵から作った bike-01(.glb、見-a)を切り替えられる。</p>
 <div class="two">
 <div>
+ <div class="grp"><div class="lab">機体</div><div class="row" id="models"></div></div>
  <div class="grp"><div class="lab">ショット</div><div class="row" id="shots"></div></div>
  <div class="grp"><div class="lab">繋いで再生</div><div class="row"><button id="seq">後ろから → 回る車輪 → 沈む夕日</button></div></div>
  <div class="grp"><div class="lab">見せ方</div><div class="row" id="styles"></div></div>
@@ -51,6 +52,7 @@ pre{background:#1e1e1e;border:1px solid var(--line);padding:10px;border-radius:8
 </div>
 </main>
 <script src="../../vendor/three.min.js"></script>
+<script src="../../vendor/GLTFLoader.js"></script>
 <script>
 {
 // ===== ショットのデータ(1ショット＝数行) =====
@@ -62,7 +64,16 @@ const SHOTS={
  sun:{label:'沈む夕日',target:'sun',az:0,el:0,dist:0,mm:85,push:0,len:4,matchWheel:true},
 };
 const COL={day:{bg:0xece6d8,fg:0x1c1c1c,ac:0xe0662a},night:{bg:0x14161c,fg:0xe9e4d6,ac:0xffb347}};
-const ST={shot:'back',style:'flat',tod:'day',cue:'road',seq:null,t:0,res:'48'};
+const ST={shot:'back',style:'flat',tod:'day',cue:'road',seq:null,t:0,res:'48',model:'box'};
+// 4色(地・本体・暗い色・光)の仮の組。art/bike-01/model.json の palettes があれば、そちらで上書きする
+const PAL={day:{ground:'#e9e2d0',body:'#e8742a',dark:'#2b2b33',light:'#ffd75e'},night:{ground:'#1c1e28',body:'#f59a55',dark:'#9a9cab',light:'#ffd75e'}};
+const GLB_URL='../../art/bike-01/out/bike-01.glb', MODEL_JSON='../../art/bike-01/model.json';
+const HOVER=0.3; // 機体を浮かせる高さ(m、仮)
+// 画面写真用:?model=glb&style=toon&tod=night&view=front34&still=1
+const Q=new URLSearchParams(location.search);
+for(const k of ['model','style','tod','cue','shot'])if(Q.get(k))ST[k]=Q.get(k);
+const STILL=Q.get('still')==='1';
+const VIEWS={front34:{az:330,el:16},side:{az:270,el:2},back34:{az:210,el:16},front:{az:0,el:2},top:{az:0,el:89}};
 const V=14; // バイクの速さ(m/秒)
 
 // ===== 3D =====
@@ -91,6 +102,25 @@ box(0.34,0.5,0.24,0,1.12,0.18,-0.55);box(0.12,0.38,0.12,0.16,0.82,0.15,0.6);box(
 box(0.08,0.08,0.45,0.2,1.15,-0.18,0.25);box(0.08,0.08,0.45,-0.2,1.15,-0.18,0.25);
 const head=part(new THREE.SphereGeometry(0.15,16,12),false,body);head.position.set(0,1.45,-0.08);
 body.traverse(o=>{if(o.isMesh)o.userData.bike=true;});
+// 絵から作った機体(.glb)。色の役割はマテリアルの名前(body / dark / light)
+const glbRoot=new THREE.Group();glbRoot.position.y=HOVER;glbRoot.visible=false;bike.add(glbRoot);
+let glbReady=false;
+function loadGlb(){
+ if(glbReady||!THREE.GLTFLoader)return;glbReady='loading';
+ new THREE.GLTFLoader().load(GLB_URL,g=>{
+  g.scene.traverse(o=>{if(o.isMesh){const n=(o.material&&o.material.name)||'body';
+   o.userData.role=n.startsWith('light')?'light':n.startsWith('dark')?'dark':'body';o.userData.bike=true;o.userData.accent=o.userData.role==='light';all.push(o);}});
+  glbRoot.add(g.scene);glbReady=true;applyStyle();window.__glbReady=true;
+ },undefined,e=>{console.warn('glb を読めませんでした',e);glbReady=false;});
+}
+fetch(MODEL_JSON).then(r=>r.json()).then(j=>{if(j.palettes)Object.assign(PAL,j.palettes);applyStyle();}).catch(()=>{});
+// トゥーンの明暗の段(3段)
+const gradTex=new THREE.DataTexture(new Uint8Array([90,90,90,255,170,170,170,255,255,255,255,255]),3,1,THREE.RGBAFormat);
+gradTex.minFilter=gradTex.magFilter=THREE.NearestFilter;gradTex.generateMipmaps=false;gradTex.needsUpdate=true;
+function syncModel(){
+ const g=ST.model==='glb';if(g)loadGlb();
+ glbRoot.visible=g;body.visible=!g;
+}
 // 残像
 const ghosts=[];
 for(let i=1;i<=3;i++){const g=body.clone(true);g.traverse(o=>{if(o.isMesh){o.userData.ghost=i;}});bike.add(g);ghosts.push(g);}
@@ -124,12 +154,17 @@ function samplePoints(mesh,density){
 }
 function applyStyle(){
  const c=COL[ST.tod];
- scene.background=new THREE.Color(ST.style==='halftone'?0x000000:c.bg);
+ const P=PAL[ST.tod], toon=ST.style==='toon';
+ syncModel();
+ scene.background=new THREE.Color(ST.style==='halftone'?0x000000:toon?P.ground:c.bg);
  for(const p of points)p.parent.remove(p);points=[];
  scene.traverse(o=>{if(!o.isMesh)return;
   const acc=o.userData.accent, gh=o.userData.ghost||0, clip=o.userData.clip;
   const col=acc?c.ac:c.fg, op=gh?[1,0.35,0.2,0.1][gh]:1;
   if(ST.style==='flat'||ST.style==='pixel')o.material=new THREE.MeshBasicMaterial({color:col,transparent:op<1,opacity:op,clippingPlanes:clip,depthWrite:op===1});
+  if(toon){const role=o.userData.role||(acc?'light':'body');
+   o.material=role==='light'?new THREE.MeshBasicMaterial({color:P.light,clippingPlanes:clip}):
+    new THREE.MeshToonMaterial({color:o.userData.role?P[role]:(acc?P.light:P.dark),gradientMap:gradTex,transparent:op<1,opacity:op,clippingPlanes:clip});}
   if(ST.style==='halftone')o.material=new THREE.MeshLambertMaterial({color:acc?0xff0000:0x00ff00,transparent:op<1,opacity:op,clippingPlanes:clip});
   o.visible=ST.style!=='points'&&!(ST.style==='pixel'&&(o.userData.bike||o.userData.ghost||o.userData.sunMesh));
   if(ST.style==='points'&&!gh){
@@ -157,7 +192,7 @@ function updateCues(){
  for(const d of dashes)d.visible=ST.cue==='road'&&ST.style!=='points';
  for(const s of streaks)s.visible=ST.cue==='streak'&&ST.style!=='points';
  for(const p of points)if(p.userData.cue)p.visible=p.userData.cue===ST.cue;
- ghosts.forEach(g=>g.visible=ST.cue==='echo'&&ST.style!=='points'&&ST.style!=='pixel');
+ ghosts.forEach(g=>g.visible=ST.cue==='echo'&&ST.style!=='points'&&ST.style!=='pixel'&&ST.model!=='glb');
  ghostSpr.forEach(g=>g.visible=ST.cue==='echo'&&ST.style==='pixel');
 }
 
@@ -229,8 +264,8 @@ function placeCamera(s,p){
   for(const o of [...dashes,...streaks])o.visible=false;for(const q of points)if(q.userData.cue)q.visible=false; // 夕日は要素だけ
   sunG.visible=true;bike.visible=false;return;}
  sunG.visible=false;bike.visible=true;
- const T=s.target==='wheel'?wheels[0].getWorldPosition(tmp).clone():bike.position.clone().add(new THREE.Vector3(0,0.8,0));
- const d=s.dist*(1-s.push*p),az=s.az*Math.PI/180,el=s.el*Math.PI/180;
+ const T=s.target==='wheel'?wheels[0].getWorldPosition(tmp).clone():bike.position.clone().add(new THREE.Vector3(0,ST.model==='glb'?1.25:0.8,0));
+ const V_=VIEWS[Q.get('view')];const d=(V_?5:s.dist)*(1-(V_?0:s.push)*p),az=(V_?V_.az:s.az)*Math.PI/180,el=(V_?V_.el:s.el)*Math.PI/180;
  cam.position.set(T.x+Math.sin(az)*Math.cos(el)*d,T.y+Math.sin(el)*d,T.z-Math.cos(az)*Math.cos(el)*d);
  cam.lookAt(T);
 }
@@ -241,8 +276,8 @@ new ResizeObserver(resize).observe(cv);
 let last=performance.now();
 function frame(now){
  const dt=Math.min(0.05,(now-last)/1000);last=now;ST.t+=dt;
- bike.position.z-=V*dt;
- const sw=Math.sin(ST.t*1.3)*0.04;body.rotation.z=sw;
+ if(!STILL)bike.position.z-=V*dt;
+ const sw=STILL?0:Math.sin(ST.t*1.3)*0.04;body.rotation.z=sw;glbRoot.rotation.z=sw;
  for(const w of wheels){w.rotation.set(0,Math.PI/2,0);w.rotateZ(bike.position.z/0.34);}
  ghosts.forEach((g,i)=>{g.position.set(0,0,(i+1)*0.55);g.rotation.z=sw;});
  const bz=bike.position.z;
@@ -272,7 +307,8 @@ function btns(el,items,key,after){
  sync();return sync;
 }
 const syncShot=btns($('shots'),Object.entries(SHOTS).map(([k,v])=>[k,v.label]),'shot',renderSliders);
-btns($('styles'),[['flat','ベタ塗り'],['pixel','ドット絵(8方向)'],['halftone','網点'],['points','点群']],'style',applyStyle);
+btns($('models'),[['box','仮の箱'],['glb','bike-01(絵から)']],'model',applyStyle);
+btns($('styles'),[['flat','ベタ塗り'],['toon','トゥーン(4色)'],['pixel','ドット絵(8方向)'],['halftone','網点'],['points','点群']],'style',applyStyle);
 btns($('reses'),[['24','24'],['32','32'],['48','48'],['64','64'],['96','96']],'res',applyStyle);
 btns($('tods'),[['day','昼'],['night','夜']],'tod',applyStyle);
 btns($('cues'),[['none','なし'],['road','路面の線'],['streak','流線'],['echo','残像']],'cue',updateCues);

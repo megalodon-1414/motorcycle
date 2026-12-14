@@ -12,6 +12,8 @@ const PAGES = [
   { name: 'src', file: 'src/index.html', play: 'graybox', seconds: 20 },
   { name: 'graybox-v4', file: 'prototypes/graybox-v4/index.html', play: 'graybox', seconds: 20 },
   { name: 'shot-studio', file: 'tools/shot-studio/index.html', play: 'none', seconds: 4 },
+  // 絵から作った機体(.glb、見-a)をトゥーンで読む
+  { name: 'shot-studio-glb', file: 'tools/shot-studio/index.html?model=glb&style=toon', play: 'none', seconds: 4 },
 ];
 
 mkdirSync(OUT, { recursive: true });

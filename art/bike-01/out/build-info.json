@@ -1,0 +1,168 @@
+{
+ "triangles": 4844,
+ "glb_bytes": 155244,
+ "objects": [
+  {
+   "object": "head_cowl",
+   "part": "1",
+   "role": "body",
+   "tris": 880,
+   "manual_edit": false
+  },
+  {
+   "object": "head_cowl_inner",
+   "part": "1",
+   "role": "dark",
+   "tris": 44,
+   "manual_edit": false
+  },
+  {
+   "object": "light_frame",
+   "part": "2",
+   "role": "body",
+   "tris": 176,
+   "manual_edit": false
+  },
+  {
+   "object": "light_glow",
+   "part": "2",
+   "role": "light",
+   "tris": 60,
+   "manual_edit": false
+  },
+  {
+   "object": "chest",
+   "part": "3",
+   "role": "body",
+   "tris": 428,
+   "manual_edit": false
+  },
+  {
+   "object": "chest_lower",
+   "part": "3",
+   "role": "body",
+   "tris": 140,
+   "manual_edit": false
+  },
+  {
+   "object": "leg_cowl",
+   "part": "4",
+   "role": "body",
+   "tris": 424,
+   "manual_edit": false
+  },
+  {
+   "object": "seat",
+   "part": "5",
+   "role": "dark",
+   "tris": 144,
+   "manual_edit": false
+  },
+  {
+   "object": "body_cover",
+   "part": "6",
+   "role": "body",
+   "tris": 140,
+   "manual_edit": false
+  },
+  {
+   "object": "body_side",
+   "part": "7",
+   "role": "body",
+   "tris": 304,
+   "manual_edit": false
+  },
+  {
+   "object": "seat_hump",
+   "part": "8",
+   "role": "body",
+   "tris": 144,
+   "manual_edit": false
+  },
+  {
+   "object": "luggage",
+   "part": "9",
+   "role": "body",
+   "tris": 144,
+   "manual_edit": false
+  },
+  {
+   "object": "tail",
+   "part": "10",
+   "role": "body",
+   "tris": 384,
+   "manual_edit": false
+  },
+  {
+   "object": "core",
+   "part": "11",
+   "role": "dark",
+   "tris": 156,
+   "manual_edit": false
+  },
+  {
+   "object": "core_inner",
+   "part": "11",
+   "role": "dark",
+   "tris": 44,
+   "manual_edit": false
+  },
+  {
+   "object": "back_light",
+   "part": "12",
+   "role": "light",
+   "tris": 72,
+   "manual_edit": false
+  },
+  {
+   "object": "pipes",
+   "part": "13",
+   "role": "dark",
+   "tris": 600,
+   "manual_edit": false
+  },
+  {
+   "object": "pipe_clamp",
+   "part": "14",
+   "role": "body",
+   "tris": 88,
+   "manual_edit": false
+  },
+  {
+   "object": "footpeg",
+   "part": "15",
+   "role": "body",
+   "tris": 56,
+   "manual_edit": false
+  },
+  {
+   "object": "handlebar",
+   "part": "16",
+   "role": "dark",
+   "tris": 184,
+   "manual_edit": false
+  },
+  {
+   "object": "meter",
+   "part": "17",
+   "role": "dark",
+   "tris": 52,
+   "manual_edit": false
+  },
+  {
+   "object": "meter_face",
+   "part": "17",
+   "role": "light",
+   "tris": 52,
+   "manual_edit": false
+  },
+  {
+   "object": "mirrors",
+   "part": "19",
+   "role": "dark",
+   "tris": 128,
+   "manual_edit": false
+  }
+ ],
+ "kept_manual": []
+}

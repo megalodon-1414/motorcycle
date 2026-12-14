@@ -1,0 +1,357 @@
+{
+  "_about": "機体 bike-01 の設定(仮)。数字を変えて tools/bike-builder/build.py を回すと作り直せる。項目の説明は tools/bike-builder/README.md。位置は横の図(side-left.jpg)の幅・高さに対する割合、それ以外はメートル。",
+  "output": { "dir": "out", "name": "bike-01" },
+  "views": {
+    "side": {
+      "file": "side-left.jpg",
+      "work_width": 700,
+      "threshold": 0.72,
+      "close_gaps": 2,
+      "min_area": 120,
+      "meters_per_width": 2.59,
+      "origin": [0.52, 0.936]
+    }
+  },
+  "roles": { "body": "#e8742a", "dark": "#2b2b33", "light": "#ffd75e" },
+  "defaults": { "bevel": 0.03, "bevel_segments": 1, "smooth_angle": 35 },
+  "parts": [
+    {
+      "id": "1",
+      "name": "head_cowl",
+      "label": "頭のカウル",
+      "type": "extrude",
+      "role": "body",
+      "seeds": [
+        [0.317, 0.235],
+        [0.279, 0.186]
+      ],
+      "width": 0.84,
+      "taper": 0.92,
+      "points": 24,
+      "bevel": 0.06,
+      "cut": {
+        "wall": 0.06,
+        "front_wall": 0.08,
+        "floor": 0.12,
+        "inner": { "length": 0.42, "height": 0.1 }
+      },
+      "bevel_segments": 2
+    },
+    {
+      "id": "2",
+      "name": "light",
+      "label": "ライト",
+      "type": "light",
+      "role": "light",
+      "at": [0.165, 0.401],
+      "radius": 0.115,
+      "depth": 0.11,
+      "bars": 3,
+      "visor": 0.06,
+      "segments": 16
+    },
+    {
+      "id": "3",
+      "name": "chest",
+      "label": "胸",
+      "type": "extrude",
+      "role": "body",
+      "seeds": [
+        [0.321, 0.339]
+      ],
+      "width": 0.82,
+      "points": 20,
+      "bevel": 0.06,
+      "bevel_segments": 2
+    },
+    {
+      "id": "3",
+      "name": "chest_lower",
+      "label": "胸(下)",
+      "type": "extrude",
+      "role": "body",
+      "seeds": [
+        [0.257, 0.512]
+      ],
+      "width": 0.42,
+      "points": 16
+    },
+    {
+      "id": "4",
+      "name": "leg_cowl",
+      "label": "脚のカウル",
+      "type": "extrude",
+      "role": "body",
+      "mirror": true,
+      "seeds": [
+        [0.404, 0.583],
+        [0.5, 0.463]
+      ],
+      "x": 0.44,
+      "width": 0.16,
+      "roll": 10,
+      "points": 22,
+      "bevel": 0.05,
+      "bevel_segments": 1
+    },
+    {
+      "id": "5",
+      "name": "seat",
+      "label": "シート",
+      "type": "extrude",
+      "role": "dark",
+      "seeds": [
+        [0.54, 0.27]
+      ],
+      "width": 0.42,
+      "points": 16
+    },
+    {
+      "id": "6",
+      "name": "body_cover",
+      "label": "胴のカバー",
+      "type": "extrude",
+      "role": "body",
+      "seeds": [
+        [0.59, 0.362]
+      ],
+      "clip": { "y_max": 0.335 },
+      "width": 0.86,
+      "points": 16,
+      "bevel": 0.015
+    },
+    {
+      "id": "7",
+      "name": "body_side",
+      "label": "胴の横の部品",
+      "type": "extrude",
+      "role": "body",
+      "mirror": true,
+      "seeds": [
+        [0.59, 0.362],
+        [0.589, 0.512]
+      ],
+      "clip": { "y_min": 0.33 },
+      "x": 0.3,
+      "width": 0.22,
+      "points": 16
+    },
+    {
+      "id": "8",
+      "name": "seat_hump",
+      "label": "シートの後ろの盛り上がり",
+      "type": "extrude",
+      "role": "body",
+      "seeds": [
+        [0.639, 0.198]
+      ],
+      "width": 0.34,
+      "points": 16
+    },
+    {
+      "id": "9",
+      "name": "luggage",
+      "label": "荷物置き",
+      "type": "extrude",
+      "role": "body",
+      "seeds": [
+        [0.721, 0.194]
+      ],
+      "width": 0.4,
+      "points": 16
+    },
+    {
+      "id": "10",
+      "name": "tail",
+      "label": "尻尾",
+      "type": "extrude",
+      "role": "body",
+      "seeds": [
+        [0.79, 0.256]
+      ],
+      "width": 0.66,
+      "points": 26,
+      "bevel": 0.02,
+      "arch": { "center": [0.77, 0.2], "amount": 0.12 },
+      "slices": 3
+    },
+    {
+      "id": "11",
+      "name": "core",
+      "label": "中央の芯",
+      "type": "extrude",
+      "role": "dark",
+      "seeds": [
+        [0.729, 0.463]
+      ],
+      "width": 0.24,
+      "points": 16,
+      "bevel": 0.015
+    },
+    {
+      "id": "11",
+      "name": "core_inner",
+      "label": "中央の芯(中)",
+      "type": "box",
+      "role": "dark",
+      "at": [0.53, 0.5],
+      "size": [0.24, 0.9, 0.24],
+      "bevel": 0.02,
+      "bevel_segments": 1
+    },
+    {
+      "id": "12",
+      "name": "back_light",
+      "label": "バックライト",
+      "type": "extrude",
+      "role": "light",
+      "mirror": true,
+      "seeds": [
+        [0.689, 0.53]
+      ],
+      "x": 0.15,
+      "width": 0.07,
+      "points": 10,
+      "bevel": 0,
+      "bevel_segments": 1
+    },
+    {
+      "id": "13",
+      "name": "pipes",
+      "label": "排気管",
+      "type": "tube",
+      "role": "dark",
+      "inputs": { "Radius": 0.04, "Resolution": 6, "Segment Length": 0.14, "Width Scale": 1, "Side Offset": 0, "Spacing": 0.09, "Mirror": true },
+      "splines": [
+        {
+          "lane": -0.5,
+          "points": [
+            { "side": [0.28, 0.565], "x": 0.24 },
+            { "side": [0.275, 0.663], "x": 0.27 },
+            { "side": [0.299, 0.778], "x": 0.31 },
+            { "side": [0.355, 0.865], "x": 0.33 },
+            { "side": [0.42, 0.916], "x": 0.34 },
+            { "side": [0.472, 0.922], "x": 0.34 },
+            { "side": [0.514, 0.882], "x": 0.33 },
+            { "side": [0.56, 0.795], "x": 0.31 },
+            { "side": [0.616, 0.72], "x": 0.28 },
+            { "side": [0.663, 0.683], "x": 0.255 }
+          ]
+        },
+        {
+          "lane": 0.5,
+          "points": [
+            { "side": [0.303, 0.565], "x": 0.24 },
+            { "side": [0.308, 0.663], "x": 0.27 },
+            { "side": [0.336, 0.749], "x": 0.31 },
+            { "side": [0.387, 0.801], "x": 0.33 },
+            { "side": [0.444, 0.818], "x": 0.34 },
+            { "side": [0.495, 0.79], "x": 0.33 },
+            { "side": [0.551, 0.732], "x": 0.31 },
+            { "side": [0.607, 0.692], "x": 0.28 },
+            { "side": [0.663, 0.674], "x": 0.255 }
+          ]
+        },
+        {
+          "lane": 0,
+          "points": [
+            { "side": [0.655, 0.68], "x": 0.255 },
+            { "side": [0.728, 0.657], "x": 0.25 },
+            { "side": [0.803, 0.622], "x": 0.24 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "14",
+      "name": "pipe_clamp",
+      "label": "管の留め具",
+      "type": "box",
+      "role": "body",
+      "mirror": true,
+      "at": [0.706, 0.66],
+      "x": 0.25,
+      "size": [0.13, 0.2, 0.12],
+      "bevel": 0.012,
+      "bevel_segments": 1
+    },
+    {
+      "id": "15",
+      "name": "footpeg",
+      "label": "足置き",
+      "type": "footpeg",
+      "role": "body",
+      "at": [0.483, 0.859],
+      "x_from": 0.3,
+      "x_to": 0.7,
+      "radius": 0.028,
+      "segments": 8
+    },
+    {
+      "id": "16",
+      "name": "handlebar",
+      "label": "ハンドル",
+      "type": "tube",
+      "role": "dark",
+      "inputs": { "Radius": 0.022, "Resolution": 6, "Segment Length": 0.07, "Width Scale": 1, "Side Offset": 0, "Spacing": 0, "Mirror": true },
+      "splines": [
+        {
+          "lane": 0,
+          "points": [
+            { "xyz": [0, 0.5, 1.56] },
+            { "xyz": [0.2, 0.5, 1.58] },
+            { "xyz": [0.38, 0.42, 1.61] },
+            { "xyz": [0.5, 0.36, 1.58] }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "17",
+      "name": "meter",
+      "label": "計器",
+      "type": "meter",
+      "role": "dark",
+      "at": [0.345, 0.205],
+      "radius": 0.06,
+      "depth": 0.05,
+      "tilt": 35,
+      "segments": 14
+    },
+    {
+      "id": "19",
+      "name": "mirrors",
+      "label": "ミラー",
+      "type": "mirrors",
+      "role": "dark",
+      "at": [0.33, 0.2],
+      "x": 0.34,
+      "stalk": 0.18,
+      "radius": 0.055,
+      "thickness": 0.02,
+      "segments": 12
+    }
+  ],
+  "palettes": {
+    "day": { "ground": "#e9e2d0", "body": "#e8742a", "dark": "#2b2b33", "light": "#ffd75e" },
+    "night": { "ground": "#1c1e28", "body": "#f59a55", "dark": "#9a9cab", "light": "#ffd75e" }
+  },
+  "render": {
+    "size": 900,
+    "lens": 50,
+    "steps": 3,
+    "thresholds": [0.15, 0.55],
+    "shade_min": 0.55,
+    "sun_energy": 3,
+    "sun_dir": [-0.5, 0.55, 0.75],
+    "palettes": ["day", "night"],
+    "night_views": ["front34"],
+    "views": {
+      "front34": { "az": 35, "el": 18 },
+      "side": { "az": 90, "el": 0, "ortho": true },
+      "back34": { "az": 145, "el": 18 },
+      "front": { "az": 0, "el": 0, "ortho": true },
+      "top": { "az": 0, "el": 90, "ortho": true, "up": [0, -1, 0] }
+    }
+  }
+}
