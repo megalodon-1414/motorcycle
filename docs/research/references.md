@@ -19,3 +19,5 @@
 ## ゲーム
 
 『Kentucky Route Zero』(平坦な色の3Dで道を旅する)、『Return of the Obra Dinn』(3Dを1ビットの点描で見せる)。
+
+『Sayonara Wild Hearts』(2019、バイクで走り続ける。操作は方向とボタン1つ、変化は場所と物で出す)、『IMMORTALITY』(2022、映像の中の物を選ぶとマッチカットで別の場面へ飛ぶ)。設計の詳しい話は `compact-game-design.md` と `game-ux.md`。
