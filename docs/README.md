@@ -13,8 +13,8 @@
 | `spec/` | 今の仕様 | 両方(決定はユーザー) | 常に「今」だけ。古い内容は消す |
 | `decisions/` | 決定の記録 | 提案はClaude、決定はユーザー | 書いたら直さない |
 | `playtests/` | 遊んだ記録 | 両方 | 追記のみ |
+| `reports/` | 各会話から司令塔への報告 | 各会話 | 1回1ファイル、書いたら直さない |
 | `research/` | 映像の研究、参考作品、調べもの | 両方 | テーマごとに1ファイル |
-| `reports/` | 作業の会話から司令塔への報告(仮) | 作業の会話 | 追記のみ。司令塔が読んで `plan.md` に反映 |
 | `archive/` | 役目を終えた文書 | 両方 | 消さずにここへ移す |
 
 ## 書き方の決まり
@@ -37,8 +37,8 @@
 
 - `decisions/NNNN-短い英語.md`(番号は連番。例:`0014-time-skip-card.md`)
 - `playtests/YYYY-MM-DD-vN.md`
+- `reports/YYYY-MM-DD-HHMM-会話の名前.md`
 - `research/テーマ.md`(例:`film-notes.md`)
-- `reports/YYYY-MM-DD-話題.md`(例:`2026-12-14-research-ux-and-ai.md`)
 
 ### 文書の頭に書くこと
 
